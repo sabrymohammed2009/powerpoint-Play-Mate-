@@ -1,4 +1,4 @@
-// MODULE 4 (Mohamed): points, rewards, quests, guidelines
+// MODULE 4 (Team): points, rewards, quests, guidelines
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../app_state.dart';

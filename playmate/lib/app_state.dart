@@ -473,7 +473,7 @@ class AppState extends ChangeNotifier {
     return up.firstOrNull;
   }
 
-  // ===== MODULE 4 (Mohamed): points, rewards, quests, guidelines =====
+  // ===== MODULE 4 (Team): points, rewards, quests, guidelines =====
   int get sportsPlayed => bookings.where((b) => b.played).map((b) => b.sport).toSet().length;
 
   int questProgress(Quest q) {

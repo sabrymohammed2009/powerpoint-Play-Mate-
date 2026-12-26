@@ -97,7 +97,6 @@ class ProjectState extends ChangeNotifier {
     Member('Sabry Farag', 'Current PM (rotate)', 'Sign-up, login, profile'),
     Member('Adam Hossam Sharaf', 'Developer', 'Sport selection, reservation'),
     Member('Hassan Radwan', 'Developer', 'Find players, join match'),
-    Member('Mohamed Ali', 'Developer', 'Rewards, quests, guidelines'),
   ];
 
   bool teamSigned = false, userSigned = false;

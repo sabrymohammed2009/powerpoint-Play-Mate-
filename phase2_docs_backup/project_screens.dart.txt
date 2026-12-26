@@ -469,7 +469,7 @@ class PresentationPage extends StatelessWidget {
           'Sabry (2:00): problem, real user, charter, scope, objectives',
           'Adam (2:30): Gantt, network diagram, critical path, PERT',
           'Hassan (2:30): stakeholders, risk list, SDLC',
-          'Mohamed (3:00): live demo, progress and contribution, lessons learned',
+          'Team (3:00): live demo, progress and contribution, lessons learned',
         ]),
         _h(c, 'Submission checklist'),
         const Text('Only the form counts. A link sent by email, chat or on a slide is not a submission.'),

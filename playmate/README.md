@@ -27,7 +27,7 @@ image_picker, url_launcher, flutter_test.
 | Sabry Farag | lib/screens/auth_profile_screens.dart + MODULE 1 in lib/app_state.dart |
 | Adam Hossam Sharaf | lib/screens/home_book_screens.dart + MODULE 2 in lib/app_state.dart |
 | Hassan Radwan | lib/screens/explore_screen.dart, lib/screens/match_details_screen.dart + MODULE 3 in lib/app_state.dart |
-| Mohamed Ali | lib/screens/rewards_screen.dart + MODULE 4 in lib/app_state.dart |
+| Team | lib/screens/rewards_screen.dart + MODULE 4 in lib/app_state.dart |
 
 Shared: lib/main.dart, lib/cloud.dart, lib/email_service.dart, lib/theme.dart, lib/widgets/common.dart.
 
