@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:playmate/app_state.dart';
 import 'package:playmate/main.dart';
+import 'package:playmate/screens/auth_profile_screens.dart';
 import 'package:playmate/screens/match_details_screen.dart';
 import 'package:playmate/theme.dart';
 import 'package:playmate/widgets/common.dart';
@@ -84,4 +85,49 @@ void main() {
       expect(find.text('Edit profile'), findsOneWidget);
     });
   }
+
+  testWidgets('forgot password: ask for a link, then choose a new password', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final cloud = FakeCloud();
+    appState.cloud = cloud;
+    await appState.loadSettings();
+    await appState.logout();
+    await appState.signUp('Test Player', '20', 't@x.com', 'secret1');
+    await appState.logout();
+
+    await tester.pumpWidget(const PlayMateApp());
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Already a member? Log in'));
+    await tester.tap(find.text('Already a member? Log in'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.text('Forgot password?'));
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.text('Enter a valid email address.'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Email address'), 't@x.com');
+    await tester.ensureVisible(find.text('Forgot password?'));
+    await tester.tap(find.text('Forgot password?'));
+    await tester.pumpAndSettle();
+    expect(find.text(AppState.resetNotice), findsOneWidget);
+
+    // Opening the emailed link signs the player in and asks for a new password.
+    await cloud.signIn('t@x.com', 'secret1');
+    cloud.recovering = true;
+    await appState.loadSettings();
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(const PlayMateApp());
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'short');
+    await tester.tap(find.text('Save password'));
+    await tester.pumpAndSettle();
+    expect(find.text('Password must be at least 6 characters.'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'secret2');
+    await tester.tap(find.text('Save password'));
+    await tester.pumpAndSettle();
+    expect(find.byType(NewPasswordScreen), findsNothing);
+
+    await appState.logout();
+    expect(await appState.login('t@x.com', 'secret1'), isNotNull);
+    expect(await appState.login('t@x.com', 'secret2'), isNull);
+  });
 }

@@ -30,6 +30,16 @@ class FakeCloud extends Cloud {
   }
 
   @override
+  Future<String?> sendPasswordReset(String email) async => null;
+
+  @override
+  Future<String?> setPassword(String password) async {
+    final u = _users[_signedIn]!;
+    _users[_signedIn!] = (password: password, profile: u.profile, id: u.id);
+    return null;
+  }
+
+  @override
   Future<void> signOut() async => _signedIn = null;
 
   @override

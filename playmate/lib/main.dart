@@ -36,6 +36,7 @@ class PlayMateApp extends StatelessWidget {
           PointerDeviceKind.stylus,
         }),
         home: Builder(builder: (context) {
+          if (appState.cloud.recovering) return const NewPasswordScreen();
           if (!appState.loggedIn) return const AuthScreen();
           if (appState.banned) return const BannedScreen();
           return const AppShell();

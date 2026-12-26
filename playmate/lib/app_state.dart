@@ -325,6 +325,12 @@ class AppState extends ChangeNotifier {
   // ===== MODULE 1 (Sabry): sign-up, login, profile =====
   // Accounts live in Supabase Auth (passwords never touch this app's data); see cloud.dart.
   static const confirmEmailNotice = 'Almost done: open the link we emailed you, then log in.';
+  // Worded with "if" because Supabase never says whether an email has an account.
+  static const resetNotice = 'If this email has an account, we sent it a link to choose a new password.';
+
+  static String? _validateEmail(String email) =>
+      RegExp(r'^\S+@\S+\.\S+$').hasMatch(email.trim()) ? null : 'Enter a valid email address.';
+  static String? _validatePassword(String pw) => pw.length < 6 ? 'Password must be at least 6 characters.' : null;
 
   static String? _validate(String name, int? age) {
     if (name.trim().split(RegExp(r'\s+')).length < 2) return 'Enter your full name (first and last).';
@@ -335,10 +341,8 @@ class AppState extends ChangeNotifier {
   // Returns an error message (or confirmEmailNotice), or null once signed in.
   Future<String?> signUp(String name, String ageText, String email, String pw) async {
     final age = int.tryParse(ageText.trim());
-    final err = _validate(name, age);
+    final err = _validate(name, age) ?? _validateEmail(email) ?? _validatePassword(pw);
     if (err != null) return err;
-    if (!RegExp(r'^\S+@\S+\.\S+$').hasMatch(email.trim())) return 'Enter a valid email address.';
-    if (pw.length < 6) return 'Password must be at least 6 characters.';
     final cloudErr = await cloud.signUp(email.trim().toLowerCase(), pw, {'name': name.trim(), 'age': age});
     if (cloudErr != null) return cloudErr;
     if (cloud.userId == null) return confirmEmailNotice; // Supabase wants the email confirmed first
@@ -349,6 +353,19 @@ class AppState extends ChangeNotifier {
     final err = await cloud.signIn(email.trim().toLowerCase(), pw);
     if (err != null) return err;
     return _openSession();
+  }
+
+  /// Emails a reset link. Returns an error message, or null once sent.
+  Future<String?> sendPasswordReset(String email) async =>
+      _validateEmail(email) ?? await cloud.sendPasswordReset(email.trim().toLowerCase());
+
+  /// Saves the new password after a reset link. Returns an error message, or null.
+  Future<String?> setNewPassword(String pw) async {
+    final err = _validatePassword(pw) ?? await cloud.setPassword(pw);
+    if (err != null) return err;
+    cloud.recovering = false;
+    notifyListeners();
+    return null;
   }
 
   /// Loads the signed-in player's data from the cloud. Returns an error message, or null.

@@ -14,9 +14,9 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _name = TextEditingController(), _age = TextEditingController();
   final _email = TextEditingController(), _pw = TextEditingController();
-  bool _login = false;
+  bool _login = appState.cloud.linkFailed;
   bool _showPw = false;
-  String? _error;
+  String? _error = appState.cloud.linkFailed ? 'That email link has expired or was already used.' : null;
   String? _notice; // a non-error message, like "check your email"
   bool _busy = false;
 
@@ -33,6 +33,17 @@ class _AuthScreenState extends State<AuthScreen> {
       if (confirm) _login = true; // next step is logging in
       _notice = confirm ? msg : null;
       _error = confirm ? null : msg;
+    });
+  }
+
+  Future<void> _forgot() async {
+    setState(() => _busy = true);
+    final err = await appState.sendPasswordReset(_email.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _notice = err == null ? AppState.resetNotice : null;
+      _error = err;
     });
   }
 
@@ -113,6 +124,11 @@ class _AuthScreenState extends State<AuthScreen> {
                     ),
                   ),
                 ),
+                if (_login)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(onPressed: _busy ? null : _forgot, child: const Text('Forgot password?')),
+                  ),
                 if (_error != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 12),
@@ -144,6 +160,7 @@ class _AuthScreenState extends State<AuthScreen> {
                     onPressed: () => setState(() {
                           _login = !_login;
                           _error = null;
+                          _notice = null;
                         }),
                     child: Text(_login ? 'New here? Create an account' : 'Already a member? Log in')),
               ]),
@@ -153,6 +170,71 @@ class _AuthScreenState extends State<AuthScreen> {
       ),
     );
   }
+}
+
+/// Shown after opening a password reset link.
+class NewPasswordScreen extends StatefulWidget {
+  const NewPasswordScreen({super.key});
+  @override
+  State<NewPasswordScreen> createState() => _NewPasswordScreenState();
+}
+
+class _NewPasswordScreenState extends State<NewPasswordScreen> {
+  final _pw = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  Future<void> _submit() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final err = await appState.setNewPassword(_pw.text);
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _error = err;
+    });
+  }
+
+  @override
+  void dispose() {
+    _pw.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Text('Choose a new password', style: Theme.of(context).textTheme.headlineSmall),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _pw,
+                    obscureText: true,
+                    onSubmitted: (_) => _submit(),
+                    autofillHints: const [AutofillHints.newPassword],
+                    decoration: InputDecoration(
+                        labelText: 'New password (6+ characters)',
+                        prefixIcon: const Icon(Icons.lock_outline),
+                        errorText: _error,
+                        errorMaxLines: 3),
+                  ),
+                  const SizedBox(height: 24),
+                  FilledButton(
+                    style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                    onPressed: _busy ? null : _submit,
+                    child: const Text('Save password'),
+                  ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
 }
 
 class ProfileScreen extends StatelessWidget {
