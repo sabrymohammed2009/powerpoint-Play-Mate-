@@ -1,0 +1,10 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+    - build/**
+    - web/**
+    - windows/**
+  errors:
+    # Flutter 3.47+ flags every material.dart import; moving to material_ui is a later migration.
+    deprecated_member_use: ignore

@@ -1,0 +1,531 @@
+// PHASE 2 project documents (requirements 1-13), shown inside the app.
+import 'dart:async';
+import 'dart:math';
+import 'package:flutter/material.dart';
+import '../project_state.dart';
+
+final _ps = projectState;
+
+Widget _page(String title, List<Widget> Function(BuildContext) build, {Widget? fab}) => Scaffold(
+      appBar: AppBar(title: Text(title)),
+      floatingActionButton: fab,
+      body: ListenableBuilder(
+        listenable: _ps,
+        builder: (c, _) => ListView(padding: const EdgeInsets.all(16), children: build(c)),
+      ),
+    );
+
+Widget _h(BuildContext c, String t) => Padding(
+    padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text(t, style: Theme.of(c).textTheme.titleMedium));
+
+Widget _card(String title, List<String> lines) => Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title, style: const TextStyle(fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          for (final l in lines) Padding(padding: const EdgeInsets.only(top: 3), child: Text(l)),
+        ]),
+      ),
+    );
+
+String _n(double x) => x == x.roundToDouble() ? x.toStringAsFixed(0) : x.toStringAsFixed(1);
+
+Future<List<String>?> _edit(BuildContext c, String title, List<String> labels, List<String> initial) {
+  final ctrls = [for (final v in initial) TextEditingController(text: v)];
+  return showDialog<List<String>>(
+    context: c,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: SingleChildScrollView(
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          for (var i = 0; i < labels.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: TextField(
+                  controller: ctrls[i], decoration: InputDecoration(labelText: labels[i], border: const OutlineInputBorder())),
+            ),
+        ]),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.pop(ctx, [for (final x in ctrls) x.text]), child: const Text('Save')),
+      ],
+    ),
+  );
+}
+
+void _snack(BuildContext c, String m) =>
+    ScaffoldMessenger.of(c)..hideCurrentSnackBar()..showSnackBar(SnackBar(content: Text(m)));
+
+// ---------- Home: the 13 requirements in four groups ----------
+class _Item {
+  final String title, sub;
+  final Widget page;
+  _Item(this.title, this.sub, this.page);
+}
+
+class ProjectHomeScreen extends StatelessWidget {
+  const ProjectHomeScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final groups = <String, List<_Item>>{
+      'Planning documents': [
+        _Item('Project charter', 'Requirement 1', const CharterPage()),
+        _Item('Gantt chart: planned and actual', 'Requirement 2', const GanttPage()),
+        _Item('Network diagram and critical path', 'Requirement 3', const NetworkPage()),
+        _Item('Stakeholders', 'Requirement 4', const StakeholdersPage()),
+        _Item('PERT estimates', 'Requirement 5', const PertPage()),
+        _Item('Risk list', 'Requirement 6', const RiskPage()),
+      ],
+      'Process': [_Item('SDLC: what we did in each stage', 'Requirement 7', const SdlcPage())],
+      'Team evidence': [_Item('Progress report and contribution', 'Requirements 8 and 9', const ProgressPage())],
+      'Presentation and submission': [
+        _Item('Presentation day and submission', 'Requirements 10 to 13', const PresentationPage())
+      ],
+    };
+    return Scaffold(
+      appBar: AppBar(title: const Text('Phase 2 project documents')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text('Play-Mate · MS3106 course project', style: Theme.of(context).textTheme.titleLarge),
+        const Text('13 requirements in four groups. Tap a document to open it; most can be edited.'),
+        for (final e in groups.entries) ...[
+          _h(context, e.key),
+          for (final i in e.value)
+            Card(
+              child: ListTile(
+                title: Text(i.title),
+                subtitle: Text(i.sub),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => i.page)),
+              ),
+            ),
+        ],
+      ]),
+    );
+  }
+}
+
+// ---------- 1. Charter ----------
+class CharterPage extends StatelessWidget {
+  const CharterPage({super.key});
+  @override
+  Widget build(BuildContext context) => _page('Project charter', (c) => [
+        _card('Purpose', [
+          'Play-Mate: Reservations on the Go.',
+          'Problem: people who want to play a sport waste time finding both a venue and other players.',
+          'Real user: [name your real user, e.g. a local five-a-side player or a venue owner].',
+        ]),
+        _card('Objectives (measurable)', [
+          '1. All six core flows work end to end in a running prototype by Week 9.',
+          '2. At least 20 written test cases executed by Week 10, zero critical bugs open at acceptance.',
+          '3. Written sign-off from the real user / client / TA by Week 11; every member has linked commits.',
+        ]),
+        _card('Scope: in', [
+          'Sign-up, sport selection, reservation, find and join a match, points and rewards, profile, safety guidelines.',
+        ]),
+        _card('Scope: out', [
+          'Real payments and commissions, venue subscription portal, advertisements, real IP-ban infrastructure, the Coloring Book idea.',
+        ]),
+        _card('Milestones (to Week 12)', [for (final m in _ps.milestones) 'W${m.week}: ${m.name}']),
+        _card('Team', [for (final m in _ps.members) '${m.name}: ${m.role} · ${m.feature}']),
+        _h(c, 'Sign-off'),
+        CheckboxListTile(
+            title: const Text('Team members signed'),
+            value: _ps.teamSigned,
+            onChanged: (v) { _ps.teamSigned = v ?? false; _ps.changed(); }),
+        CheckboxListTile(
+            title: const Text('Real user / client / TA signed'),
+            value: _ps.userSigned,
+            onChanged: (v) { _ps.userSigned = v ?? false; _ps.changed(); }),
+      ]);
+}
+
+// ---------- 2. Gantt ----------
+class GanttPage extends StatelessWidget {
+  const GanttPage({super.key});
+  @override
+  Widget build(BuildContext context) => _page('Gantt chart', (c) {
+        const cw = 34.0, lw = 130.0;
+        final cs = Theme.of(c).colorScheme;
+        return [
+          const Text('Grey = planned, orange = actual. Tap a row to enter actual start and finish weeks.'),
+          const SizedBox(height: 10),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Column(children: [
+              Row(children: [
+                const SizedBox(width: lw),
+                for (var w = 0; w <= 12; w++)
+                  SizedBox(width: cw, child: Center(child: Text('W$w', style: const TextStyle(fontSize: 11)))),
+              ]),
+              for (final a in _ps.activities)
+                InkWell(
+                  onTap: () async {
+                    final r = await _edit(c, 'Actual weeks for ${a.id}', ['Actual start week', 'Actual finish week'],
+                        ['${a.actualStart ?? ''}', '${a.actualEnd ?? ''}']);
+                    if (r == null) return;
+                    a.actualStart = int.tryParse(r[0]);
+                    a.actualEnd = int.tryParse(r[1]);
+                    _ps.changed();
+                  },
+                  child: SizedBox(
+                    height: 44,
+                    child: Row(children: [
+                      SizedBox(
+                          width: lw,
+                          child: Text('${a.id} ${a.name}',
+                              maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12))),
+                      SizedBox(
+                        width: cw * 13,
+                        child: Stack(children: [
+                          Positioned(
+                              left: a.start * cw, top: 6, width: (a.end - a.start + 1) * cw, height: 14,
+                              child: DecoratedBox(
+                                  decoration: BoxDecoration(color: cs.outline, borderRadius: BorderRadius.circular(3)))),
+                          if (a.actualStart != null && a.actualEnd != null)
+                            Positioned(
+                                left: a.actualStart! * cw, top: 24, width: (a.actualEnd! - a.actualStart! + 1) * cw, height: 14,
+                                child: DecoratedBox(
+                                    decoration: BoxDecoration(color: Colors.orange, borderRadius: BorderRadius.circular(3)))),
+                        ]),
+                      ),
+                    ]),
+                  ),
+                ),
+            ]),
+          ),
+          _h(c, 'Dependencies'),
+          for (final a in _ps.activities) Text('${a.id}: ${a.pred.isEmpty ? 'none' : 'after ${a.pred.join(', ')}'}'),
+        ];
+      });
+}
+
+// ---------- 3. Network diagram and critical path ----------
+class NetworkPage extends StatelessWidget {
+  const NetworkPage({super.key});
+  @override
+  Widget build(BuildContext context) => _page('Network diagram', (c) {
+        final cp = _ps.cpm();
+        final lv = <String, int>{};
+        final levels = <int, List<Activity>>{};
+        for (final a in _ps.activities) {
+          lv[a.id] = a.pred.isEmpty ? 0 : 1 + a.pred.map((p) => lv[p]!).reduce(max);
+          levels.putIfAbsent(lv[a.id]!, () => []).add(a);
+        }
+        final cs = Theme.of(c).colorScheme;
+        return [
+          Text('Critical path: ${cp.critical.join(' → ')}', style: Theme.of(c).textTheme.titleMedium),
+          Text('Duration ${cp.duration.toStringAsFixed(1)} days · σ ${cp.sigma.toStringAsFixed(1)} days · '
+              '95% bound ≈ ${(cp.duration + 2 * cp.sigma).toStringAsFixed(1)} days'),
+          const Text('Computed from the PERT expected times. Edit PERT estimates and this updates.'),
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              for (final e in levels.entries) ...[
+                Column(children: [
+                  for (final a in e.value)
+                    Container(
+                      width: 150,
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                          border: Border.all(color: cp.critical.contains(a.id) ? cs.error : cs.outline, width: cp.critical.contains(a.id) ? 2.5 : 1),
+                          borderRadius: BorderRadius.circular(10)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text('${a.id} ${a.name}', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                        Text('TE ${a.te.toStringAsFixed(1)} d'),
+                        Text('Slack ${cp.slack(a.id).toStringAsFixed(1)} d'),
+                        if (a.pred.isNotEmpty) Text('after ${a.pred.join(', ')}', style: const TextStyle(fontSize: 11)),
+                      ]),
+                    ),
+                ]),
+                if (e.key != levels.length - 1) const Padding(padding: EdgeInsets.only(top: 30), child: Icon(Icons.arrow_forward)),
+              ],
+            ]),
+          ),
+          const Text('Red border = on the critical path (zero slack).'),
+        ];
+      });
+}
+
+// ---------- 4. Stakeholders ----------
+class StakeholdersPage extends StatelessWidget {
+  const StakeholdersPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    const rows = [
+      ['Course instructor / TA', 'Meets the 13 requirements; quality of process', 'High: grades and signs off', 'Progress report at checkpoints; early charter sign-off'],
+      ['Real user / client', 'An app that saves time finding games', 'High: acceptance decision', 'Interview W1-W2; review mockups W3; demo and sign-off W10-W11'],
+      ['Players (end users)', 'Find teammates and venues; earn rewards', 'Medium: adoption and feedback', 'Short survey; test with 5 volunteers in W9'],
+      ['Venue owners (small businesses)', 'New bookings and visibility', 'Medium: supply of venues and slots', 'Ask 1-2 venues about slot data and the commission idea'],
+      ['Advertisers', 'Reach active sports users', 'Low now, higher later', 'Out of scope; revisit in the backlog'],
+      ['Development team', 'Learning, grade, a working app', 'High: does the work', 'Weekly meeting; shared board; rotating PM'],
+      ['Moderators / admins', 'Enforce guidelines and bans', 'Medium', 'Define the ban flow in design; simple admin view in backlog'],
+    ];
+    return _page('Stakeholders', (c) => [
+          const Text('For each stakeholder: interest, influence, and how we engage them.'),
+          for (final r in rows)
+            _card(r[0], ['Interest: ${r[1]}', 'Influence: ${r[2]}', 'Engagement: ${r[3]}']),
+        ]);
+  }
+}
+
+// ---------- 5. PERT ----------
+class PertPage extends StatelessWidget {
+  const PertPage({super.key});
+  @override
+  Widget build(BuildContext context) => _page('PERT estimates', (c) => [
+        const Text('TE = (O + 4M + P) / 6 and σ = (P − O) / 6, in days. Tap a row to edit.'),
+        const SizedBox(height: 8),
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: DataTable(
+            showCheckboxColumn: false,
+            columns: [for (final h in ['ID', 'Activity', 'O', 'M', 'P', 'TE', 'σ']) DataColumn(label: Text(h))],
+            rows: [
+              for (final a in _ps.activities)
+                DataRow(
+                  onSelectChanged: (_) async {
+                    final r = await _edit(c, 'Estimates for ${a.id}', ['Optimistic (O)', 'Most likely (M)', 'Pessimistic (P)'],
+                        [_n(a.o), _n(a.m), _n(a.p)]);
+                    if (r == null) return;
+                    final o = double.tryParse(r[0]), m = double.tryParse(r[1]), p = double.tryParse(r[2]);
+                    if (o == null || m == null || p == null || o > m || m > p || o < 0) {
+                      if (c.mounted) _snack(c, 'Enter numbers with O <= M <= P.');
+                      return;
+                    }
+                    _ps.updatePert(a, o, m, p);
+                  },
+                  cells: [
+                    DataCell(Text(a.id)), DataCell(Text(a.name)), DataCell(Text(_n(a.o))), DataCell(Text(_n(a.m))),
+                    DataCell(Text(_n(a.p))), DataCell(Text(a.te.toStringAsFixed(1))), DataCell(Text(a.sigma.toStringAsFixed(1))),
+                  ],
+                ),
+            ],
+          ),
+        ),
+        const Text('Example values: replace with your team\'s honest estimates.'),
+      ]);
+}
+
+// ---------- 6. Risk list ----------
+class RiskPage extends StatelessWidget {
+  const RiskPage({super.key});
+  @override
+  Widget build(BuildContext context) => _page(
+        'Risk list',
+        (c) {
+          final days = DateTime.now().difference(_ps.riskUpdated).inDays;
+          return [
+            Text('A living log. Last updated ${days == 0 ? 'today' : '$days days ago'}.'
+                '${days > 14 ? ' Update it: the brief asks for at least every two weeks.' : ''}'),
+            const Text('Tap the status chip to change it. Switch on "happened" for risks that occurred, and tap the card to explain how you handled it.'),
+            for (final r in _ps.risks)
+              Card(
+                child: InkWell(
+                  onTap: () async {
+                    final x = await _edit(c, '${r.id}: how it was handled', ['Handling'], [r.handling]);
+                    if (x == null) return;
+                    r.handling = x[0];
+                    _ps.changed(risk: true);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${r.id}  ${r.text}', style: const TextStyle(fontWeight: FontWeight.bold)),
+                      Text('Response: ${r.response}'),
+                      if (r.handling.isNotEmpty) Text('Handled: ${r.handling}'),
+                      Row(children: [
+                        ActionChip(
+                          label: Text(r.status),
+                          onPressed: () {
+                            const order = ['Open', 'Mitigating', 'Closed'];
+                            r.status = order[(order.indexOf(r.status) + 1) % order.length];
+                            _ps.changed(risk: true);
+                          },
+                        ),
+                        const Spacer(),
+                        const Text('Happened'),
+                        Switch(value: r.happened, onChanged: (v) { r.happened = v; _ps.changed(risk: true); }),
+                      ]),
+                    ]),
+                  ),
+                ),
+              ),
+          ];
+        },
+        fab: Builder(
+          builder: (c) => FloatingActionButton.extended(
+            icon: const Icon(Icons.add),
+            label: const Text('Add risk'),
+            onPressed: () async {
+              final r = await _edit(c, 'New risk', ['Cause -> event -> effect', 'Response'], ['', '']);
+              if (r == null || r[0].trim().isEmpty) return;
+              _ps.addRisk(r[0].trim(), r[1].trim());
+            },
+          ),
+        ),
+      );
+}
+
+// ---------- 7. SDLC ----------
+class SdlcPage extends StatelessWidget {
+  const SdlcPage({super.key});
+  @override
+  Widget build(BuildContext context) {
+    const stages = [
+      ['1. Planning', 'Chose Play-Mate over the Coloring Book with the weighted decision matrix (77.0 vs 61.5). Wrote the charter, WBS and Gantt.'],
+      ['2. Requirements', 'Interviews with the real user and a short player survey. Captured sign-up fields, six sports, reservation by date and slot, points rules and guidelines.'],
+      ['3. Design', 'Seven concept screens and a data model: User, Sport, Venue, Slot, Reservation, MatchParticipant, PointsLedger, Quest.'],
+      ['4. Build', 'Each member builds an owned feature. Commits under their own GitHub account, linked to board cards. Weekly merge.'],
+      ['5. Testing', 'Test cases per feature (for example, joining a full match is rejected; a violation earns no points). Bugs logged and fixed.'],
+      ['6. Acceptance', 'Demo to the real user and collect sign-off.'],
+      ['7. Review', 'Lessons learned and backlog: payments, ads, venue subscriptions, true IP bans, push notifications.'],
+    ];
+    return _page('SDLC', (c) => [
+          _card('Life cycle: Agile / iterative, one-week sprints', [
+            'It fits because the team is four people, the requirements were still evolving from Phase 1, and each member owns a feature that can be built and demoed in short cycles.',
+          ]),
+          for (final s in stages) _card(s[0], [s[1]]),
+        ]);
+  }
+}
+
+// ---------- 8 and 9. Progress report, contribution, everyone codes ----------
+class ProgressPage extends StatelessWidget {
+  const ProgressPage({super.key});
+  @override
+  Widget build(BuildContext context) => _page('Progress and contribution', (c) {
+        final allCommit = _ps.members.every((m) => m.commits > 0);
+        return [
+          _h(c, 'Milestones: reached vs planned'),
+          for (final m in _ps.milestones)
+            CheckboxListTile(
+                title: Text(m.name),
+                subtitle: Text('Planned: Week ${m.week}'),
+                value: m.reached,
+                onChanged: (v) { m.reached = v ?? false; _ps.changed(); }),
+          _h(c, 'Planned vs actual hours'),
+          for (final h in _ps.hours)
+            Card(
+              child: ListTile(
+                title: Text(h.name),
+                subtitle: Text('Planned ${h.planned} h · Actual ${h.actual} h'),
+                trailing: const Icon(Icons.edit),
+                onTap: () async {
+                  final r = await _edit(c, h.name, ['Planned hours', 'Actual hours'], ['${h.planned}', '${h.actual}']);
+                  if (r == null) return;
+                  h.planned = int.tryParse(r[0]) ?? h.planned;
+                  h.actual = int.tryParse(r[1]) ?? h.actual;
+                  _ps.changed();
+                },
+              ),
+            ),
+          _h(c, 'Contribution table per member'),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: DataTable(
+              showCheckboxColumn: false,
+              columns: [for (final h in ['Member', 'Feature owned', 'Hours', 'Commits']) DataColumn(label: Text(h))],
+              rows: [
+                for (final m in _ps.members)
+                  DataRow(
+                    onSelectChanged: (_) async {
+                      final r = await _edit(c, m.name, ['Hours', 'Commits'], ['${m.hours}', '${m.commits}']);
+                      if (r == null) return;
+                      m.hours = int.tryParse(r[0]) ?? m.hours;
+                      m.commits = int.tryParse(r[1]) ?? m.commits;
+                      _ps.changed();
+                    },
+                    cells: [DataCell(Text(m.name)), DataCell(Text(m.feature)), DataCell(Text('${m.hours}')), DataCell(Text('${m.commits}'))],
+                  ),
+              ],
+            ),
+          ),
+          const Text('Tap a member to edit hours and commits.'),
+          _h(c, 'Everyone codes'),
+          _card('Each member owns a feature, commits under their own GitHub account, and links commits to board cards', [
+            allCommit ? 'Every member has at least one commit.' : 'Not yet: at least one member has no commits recorded.',
+            'The report says who built which part (see the table above).',
+          ]),
+        ];
+      });
+}
+
+// ---------- 10 to 13. Presentation day and submission ----------
+class PresentationPage extends StatelessWidget {
+  const PresentationPage({super.key});
+  @override
+  Widget build(BuildContext context) => _page('Presentation and submission', (c) => [
+        _card('Three rules on the day', [
+          '10 minutes maximum: rehearse with a timer.',
+          'Everyone presents a part.',
+          'All attend: be there for every team\'s slot, listen carefully, and ask questions.',
+        ]),
+        const RehearsalTimer(),
+        _card('Speaking plan', [
+          'Sabry (2:00): problem, real user, charter, scope, objectives',
+          'Adam (2:30): Gantt, network diagram, critical path, PERT',
+          'Hassan (2:30): stakeholders, risk list, SDLC',
+          'Mohamed (3:00): live demo, progress and contribution, lessons learned',
+        ]),
+        _h(c, 'Submission checklist'),
+        const Text('Only the form counts. A link sent by email, chat or on a slide is not a submission.'),
+        for (final e in _ps.checklist.entries)
+          CheckboxListTile(
+              title: Text(e.key), value: e.value, onChanged: (v) { _ps.checklist[e.key] = v ?? false; _ps.changed(); }),
+      ]);
+}
+
+class RehearsalTimer extends StatefulWidget {
+  const RehearsalTimer({super.key});
+  @override
+  State<RehearsalTimer> createState() => _RehearsalTimerState();
+}
+
+class _RehearsalTimerState extends State<RehearsalTimer> {
+  final _sw = Stopwatch();
+  Timer? _t;
+
+  void _toggle() {
+    if (_sw.isRunning) {
+      _sw.stop();
+      _t?.cancel();
+    } else {
+      _sw.start();
+      _t = Timer.periodic(const Duration(seconds: 1), (_) => setState(() {}));
+    }
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _t?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = _sw.elapsed.inSeconds;
+    final over = s > 600;
+    final txt = '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(children: [
+          const Text('Rehearsal timer (limit 10:00)'),
+          Text(txt,
+              style: Theme.of(context).textTheme.displaySmall?.copyWith(color: over ? Theme.of(context).colorScheme.error : null)),
+          if (over) const Text('Over time: trim your slides.'),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            FilledButton(onPressed: _toggle, child: Text(_sw.isRunning ? 'Pause' : 'Start')),
+            const SizedBox(width: 8),
+            OutlinedButton(onPressed: () { _sw.reset(); setState(() {}); }, child: const Text('Reset')),
+          ]),
+        ]),
+      ),
+    );
+  }
+}

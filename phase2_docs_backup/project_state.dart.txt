@@ -1,0 +1,147 @@
+import 'dart:math';
+import 'package:flutter/foundation.dart';
+
+// ===== Phase 2 data: planning documents, risks, progress, contribution =====
+class Activity {
+  final String id, name;
+  final List<String> pred;
+  double o, m, p; // PERT estimates in days
+  int start, end; // planned weeks (bar covers start..end inclusive)
+  int? actualStart, actualEnd;
+  Activity(this.id, this.name, this.pred, this.o, this.m, this.p, this.start, this.end);
+  double get te => (o + 4 * m + p) / 6;
+  double get sigma => (p - o) / 6;
+}
+
+class Risk {
+  final String id;
+  String text, response, status, handling;
+  bool happened;
+  Risk(this.id, this.text, this.response, {this.status = 'Open', this.happened = false, this.handling = ''});
+}
+
+class Milestone {
+  final String name;
+  final int week;
+  bool reached;
+  Milestone(this.name, this.week, {this.reached = false});
+}
+
+class HoursRow {
+  final String name;
+  int planned, actual;
+  HoursRow(this.name, {this.planned = 0, this.actual = 0});
+}
+
+class Member {
+  final String name, role, feature;
+  int hours, commits;
+  Member(this.name, this.role, this.feature, {this.hours = 0, this.commits = 0});
+}
+
+class Cpm {
+  final Map<String, double> es, ef, ls, lf;
+  final double duration, sigma;
+  final List<String> critical;
+  Cpm(this.es, this.ef, this.ls, this.lf, this.duration, this.critical, this.sigma);
+  double slack(String id) => ls[id]! - es[id]!;
+}
+
+final projectState = ProjectState();
+
+class ProjectState extends ChangeNotifier {
+  // Activities must be listed after their predecessors.
+  final activities = <Activity>[
+    Activity('A', 'Requirements', [], 3, 5, 8, 1, 2),
+    Activity('B', 'Design (wireframes, data model)', ['A'], 3, 4, 7, 2, 4),
+    Activity('C', 'UI mockups', ['A'], 1, 2, 4, 2, 3),
+    Activity('D', 'Build: setup, auth, database', ['B', 'C'], 4, 6, 10, 4, 5),
+    Activity('E', 'Build: sport selection, reservation', ['D'], 5, 8, 13, 5, 8),
+    Activity('F', 'Build: find players, join', ['D'], 4, 6, 10, 5, 7),
+    Activity('G', 'Build: rewards, quests', ['D'], 3, 5, 9, 5, 7),
+    Activity('H', 'Integration and testing', ['E', 'F', 'G'], 3, 5, 9, 8, 10),
+    Activity('I', 'Acceptance (user sign-off)', ['H'], 1, 2, 4, 10, 11),
+    Activity('J', 'Presentation prep', ['I'], 2, 3, 4, 11, 12),
+  ];
+
+  final risks = <Risk>[
+    Risk('R1', 'Member unavailable -> task late -> build slips', 'Pair coding; shared board so work can be picked up'),
+    Risk('R2', 'Reservation logic is complex -> feature overruns -> critical path slips', 'Start E first in W5; fixed time slots only; review at W6'),
+    Risk('R3', 'No real venue data -> slots invented -> demo looks unrealistic', 'Collect 2-3 real venues\' time slots'),
+    Risk('R4', 'Referral and points abused -> fake accounts farm rewards -> store loses meaning', 'Cap points per day; one referral per verified email'),
+    Risk('R5', 'Age and personal data collected -> privacy concern -> trust problem', 'Store minimal data; hash passwords; document in guidelines'),
+    Risk('R6', 'IP ban hits shared networks -> fair users locked out', 'Simulate ban as an account flag; add appeal path later'),
+    Risk('R7', 'Scope creep (payments, ads, venue portal) -> core flows unfinished', 'Scope in charter; backlog for the rest; PM can veto'),
+    Risk('R8', 'Merge conflicts on one repo -> integration week slips', 'Feature branches; small commits linked to cards; weekly merge'),
+  ];
+  DateTime riskUpdated = DateTime.now();
+
+  final milestones = <Milestone>[
+    Milestone('Charter signed', 1),
+    Milestone('Requirements frozen', 2),
+    Milestone('Design approved', 4),
+    Milestone('Feature-complete build', 8),
+    Milestone('Testing complete', 10),
+    Milestone('Acceptance and sign-off', 11),
+    Milestone('Presentation and GitHub form submitted', 12),
+  ];
+
+  final hours = <HoursRow>[
+    HoursRow('Requirements and design'),
+    HoursRow('Build'),
+    HoursRow('Testing and acceptance'),
+    HoursRow('Presentation'),
+  ];
+
+  final members = <Member>[
+    Member('Sabry Farag', 'Current PM (rotate)', 'Sign-up, login, profile'),
+    Member('Adam Hossam Sharaf', 'Developer', 'Sport selection, reservation'),
+    Member('Hassan Radwan', 'Developer', 'Find players, join match'),
+    Member('Mohamed Ali', 'Developer', 'Rewards, quests, guidelines'),
+  ];
+
+  bool teamSigned = false, userSigned = false;
+  final checklist = <String, bool>{
+    'Repository complete with README': false,
+    'Every member has commits under their own GitHub account': false,
+    'GitHub link submitted through the FORM (email, chat or slide does not count)': false,
+    'Risk list updated within the last two weeks': false,
+    'Actual start/finish and hours filled in': false,
+    'Presentation rehearsed under 10 minutes': false,
+    'Every member has a part to present': false,
+    'All members will attend every team\'s slot': false,
+  };
+
+  void changed({bool risk = false}) {
+    if (risk) riskUpdated = DateTime.now();
+    notifyListeners();
+  }
+
+  void updatePert(Activity a, double o, double m, double p) {
+    a.o = o; a.m = m; a.p = p;
+    notifyListeners();
+  }
+
+  void addRisk(String text, String response) {
+    risks.add(Risk('R${risks.length + 1}', text, response));
+    changed(risk: true);
+  }
+
+  // Critical path method on the PERT expected times.
+  Cpm cpm() {
+    final es = <String, double>{}, ef = <String, double>{}, ls = <String, double>{}, lf = <String, double>{};
+    for (final a in activities) {
+      es[a.id] = a.pred.isEmpty ? 0 : a.pred.map((p) => ef[p]!).reduce(max);
+      ef[a.id] = es[a.id]! + a.te;
+    }
+    final dur = ef.values.reduce(max);
+    for (final a in activities.reversed) {
+      final succ = activities.where((x) => x.pred.contains(a.id));
+      lf[a.id] = succ.isEmpty ? dur : succ.map((x) => ls[x.id]!).reduce(min);
+      ls[a.id] = lf[a.id]! - a.te;
+    }
+    final crit = activities.where((a) => (ls[a.id]! - es[a.id]!).abs() < 0.01).map((a) => a.id).toList();
+    final v = activities.where((a) => crit.contains(a.id)).fold<double>(0, (s, a) => s + a.sigma * a.sigma);
+    return Cpm(es, ef, ls, lf, dur, crit, sqrt(v));
+  }
+}
